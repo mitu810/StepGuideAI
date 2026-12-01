@@ -1,0 +1,289 @@
+(() => {
+  if (window.__stepGuideInjected) return;
+  window.__stepGuideInjected = true;
+
+  let isRecording = false;
+  let badgeEl = null;
+
+  function ensureBadge() {
+    if (badgeEl && document.body && document.body.contains(badgeEl)) return;
+    if (!document.body) return;
+    badgeEl = document.createElement('div');
+    badgeEl.id = 'stepguide-recording-badge';
+    badgeEl.setAttribute(
+      'style',
+      [
+        'position: fixed',
+        'top: 14px',
+        'right: 14px',
+        'z-index: 2147483647',
+        'display: none',
+        'align-items: center',
+        'gap: 8px',
+        'padding: 6px 12px',
+        'border-radius: 9999px',
+        'background: rgba(17, 24, 39, 0.88)',
+        'color: #ffffff',
+        'font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+        'font-size: 12px',
+        'font-weight: 600',
+        'box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25)',
+        'backdrop-filter: blur(6px)',
+        'pointer-events: none',
+        'user-select: none'
+      ].join(';')
+    );
+    badgeEl.innerHTML =
+      '<span style="width:8px;height:8px;border-radius:50%;background:#ef4444;display:inline-block;box-shadow:0 0 0 3px rgba(239,68,68,0.3);"></span>' +
+      '<span>StepGuide 正在录制</span>';
+    document.body.appendChild(badgeEl);
+  }
+
+  function updateBadge() {
+    if (isRecording) {
+      ensureBadge();
+      if (badgeEl) badgeEl.style.display = 'flex';
+    } else if (badgeEl) {
+      badgeEl.style.display = 'none';
+    }
+  }
+
+  // Initialize state from storage
+  chrome.storage.local.get(['isRecording'], (res) => {
+    isRecording = Boolean(res.isRecording);
+    updateBadge();
+  });
+
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg?.type === 'RECORDING_STATE_CHANGED') {
+      isRecording = Boolean(msg.isRecording);
+      updateBadge();
+    }
+  });
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.isRecording) {
+      isRecording = Boolean(changes.isRecording.newValue);
+      updateBadge();
+    }
+  });
+
+  function buildSelector(el) {
+    if (!el || el.nodeType !== 1) return '';
+    if (el.id) return `#${CSS.escape(el.id)}`;
+    const parts = [];
+    let cur = el;
+    let depth = 0;
+    while (cur && cur.nodeType === 1 && depth < 4) {
+      let part = cur.tagName.toLowerCase();
+      if (cur.id) {
+        parts.unshift(`#${CSS.escape(cur.id)}`);
+        break;
+      }
+      if (cur.className && typeof cur.className === 'string') {
+        const classes = cur.className
+          .trim()
+          .split(/\s+/)
+          .filter((c) => c && !c.startsWith('hover:') && c.length < 30)
+          .slice(0, 2);
+        if (classes.length) {
+          part += '.' + classes.map((c) => CSS.escape(c)).join('.');
+        }
+      }
+      parts.unshift(part);
+      cur = cur.parentElement;
+      depth++;
+    }
+    return parts.join(' > ');
+  }
+
+  function extractElementInfo(el) {
+    if (!el || el.nodeType !== 1) return {};
+    const tagName = el.tagName;
+    const rawText =
+      el.innerText ||
+      el.value ||
+      el.getAttribute('aria-label') ||
+      el.getAttribute('title') ||
+      el.getAttribute('alt') ||
+      el.getAttribute('placeholder') ||
+      '';
+    const text = String(rawText).replace(/\s+/g, ' ').trim().slice(0, 120);
+
+    return {
+      tagName,
+      type: el.getAttribute('type') || '',
+      role: el.getAttribute('role') || '',
+      ariaLabel: el.getAttribute('aria-label') || '',
+      title: el.getAttribute('title') || '',
+      placeholder: el.getAttribute('placeholder') || '',
+      name: el.getAttribute('name') || '',
+      href: tagName === 'A' ? el.getAttribute('href') || '' : '',
+      text,
+      selector: buildSelector(el)
+    };
+  }
+
+  function getVisualRect(targetEl, rawTarget, clientX, clientY) {
+    // If interactive ancestor is `inline` (e.g. Google Search <a> wrapping <h3>),
+    // its bounding rect can be clipped; prefer the clicked child's rect if meaningful.
+    if (targetEl && rawTarget && targetEl !== rawTarget) {
+      const display = window.getComputedStyle(targetEl).display;
+      if (display === 'inline') {
+        const rawRect = rawTarget.getBoundingClientRect();
+        if (rawRect && rawRect.width >= 16 && rawRect.height >= 14 && rawRect.width <= 900 && rawRect.height <= 300) {
+          return {
+            x: rawRect.left,
+            y: rawRect.top,
+            width: rawRect.width,
+            height: rawRect.height
+          };
+        }
+      }
+    }
+
+    const rects = targetEl.getClientRects ? Array.from(targetEl.getClientRects()) : [];
+    const validRects = rects.filter((r) => r.width > 2 && r.height > 2);
+    if (validRects.length > 1) {
+      const left = Math.min(...validRects.map((r) => r.left));
+      const top = Math.min(...validRects.map((r) => r.top));
+      const right = Math.max(...validRects.map((r) => r.right));
+      const bottom = Math.max(...validRects.map((r) => r.bottom));
+      return {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top
+      };
+    }
+
+    const rect = targetEl.getBoundingClientRect();
+    if (rect && rect.width > 2 && rect.height > 2) {
+      return {
+        x: rect.left,
+        y: rect.top,
+        width: rect.width,
+        height: rect.height
+      };
+    }
+    return {
+      x: Math.max(0, clientX - 18),
+      y: Math.max(0, clientY - 18),
+      width: 36,
+      height: 36
+    };
+  }
+
+  // Find most meaningful interactive ancestor if user clicked an icon/span inside a button/link
+  function resolveInteractiveTarget(target) {
+    if (!target || target.nodeType !== 1) return target;
+    const interactive = target.closest(
+      'button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="tab"], [role="link"], label'
+    );
+    return interactive || target;
+  }
+
+  // Pre-capture screenshot on pointerdown before click triggers navigation or new tab
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!isRecording) return;
+      if (!e.isTrusted || e.button !== 0) return;
+      if (badgeEl && badgeEl.contains(e.target)) return;
+
+      chrome.runtime.sendMessage({
+        type: 'PRE_CAPTURE',
+        payload: {
+          url: window.location.href,
+          timestamp: Date.now()
+        }
+      }).catch(() => {});
+    },
+    true
+  );
+
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (!isRecording) return;
+      if (!e.isTrusted) return;
+      if (badgeEl && badgeEl.contains(e.target)) return;
+
+      const targetEl = resolveInteractiveTarget(e.target);
+      if (!targetEl || targetEl.nodeType !== 1) return;
+
+      const rect = getVisualRect(targetEl, e.target, e.clientX, e.clientY);
+      const elementInfo = extractElementInfo(targetEl);
+
+      chrome.runtime.sendMessage({
+        type: 'RECORD_ACTION',
+        payload: {
+          actionType: 'click',
+          url: window.location.href,
+          pageTitle: document.title,
+          elementInfo,
+          rect,
+          clickPoint: { x: e.clientX, y: e.clientY },
+          viewport: {
+            width: window.innerWidth,
+            height: window.innerHeight
+          },
+          timestamp: Date.now()
+        }
+      }).catch(() => {});
+    },
+    true
+  );
+
+  document.addEventListener(
+    'change',
+    (e) => {
+      if (!isRecording) return;
+      if (!e.isTrusted) return;
+      const el = e.target;
+      if (!el || el.nodeType !== 1) return;
+      const tag = el.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') return;
+
+      const inputType = (el.getAttribute('type') || '').toLowerCase();
+      if (inputType === 'checkbox' || inputType === 'radio' || inputType === 'button' || inputType === 'submit') {
+        return; // Already captured by click
+      }
+
+      let inputValue = '';
+      let isSensitive = false;
+      if (inputType === 'password') {
+        inputValue = '******';
+        isSensitive = true;
+      } else if (tag === 'SELECT') {
+        const selected = el.options?.[el.selectedIndex];
+        inputValue = selected ? selected.text.trim() : el.value;
+      } else {
+        inputValue = String(el.value || '').trim().slice(0, 120);
+      }
+
+      const rect = getVisualRect(el, el, 0, 0);
+      const elementInfo = extractElementInfo(el);
+      elementInfo.inputValue = inputValue;
+      elementInfo.isSensitive = isSensitive;
+
+      chrome.runtime.sendMessage({
+        type: 'RECORD_ACTION',
+        payload: {
+          actionType: tag === 'SELECT' ? 'select' : 'input',
+          url: window.location.href,
+          pageTitle: document.title,
+          elementInfo,
+          rect,
+          clickPoint: null,
+          viewport: {
+            width: window.innerWidth,
+            height: window.innerHeight
+          },
+          timestamp: Date.now()
+        }
+      }).catch(() => {});
+    },
+    true
+  );
+})();

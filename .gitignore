@@ -1,0 +1,10 @@
+.DS_Store
+*.log
+*.env
+.env.*
+*.local
+*.key
+*.pem
+node_modules/
+dist/
+build/

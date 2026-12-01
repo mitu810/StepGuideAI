@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StepGuide AI</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <div class="brand-glyph" id="recordingDot">
+          <span class="glyph-core"></span>
+        </div>
+        <div class="brand-text">
+          <h1>StepGuide</h1>
+          <span class="brand-sub" id="stepCountBadge">0 步</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="mac-pill-btn" id="openHistoryBtn" title="操作手册记录">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+          <span>记录</span>
+          <span class="pill-count" id="historyCountBadge">0</span>
+        </button>
+        <button class="mac-icon-btn" id="openSettingsBtn" title="AI 接口设置">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="toolbar">
+      <button class="btn btn-record" id="toggleRecordBtn">
+        <span class="rec-dot"></span>
+        <span id="toggleRecordText">开始录制</span>
+      </button>
+      <button class="btn btn-ai" id="generateAiBtn" disabled>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+        <span id="generateAiText">AI 生成</span>
+      </button>
+      <button class="btn btn-mac" id="newManualBtn" title="保存当前手册并新建空白手册" disabled>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span>新建</span>
+      </button>
+    </section>
+
+    <div class="status-banner hidden" id="statusBanner"></div>
+
+    <main class="content" id="mainContent">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-badge">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+        </div>
+        <h2>准备录制操作步骤</h2>
+        <p>点击「开始录制」后在网页正常操作，插件会自动截图、标出点击位置并记录上下文。</p>
+        <p class="empty-hint">完成后点击「AI 生成」，即可一键输出图文操作手册。</p>
+      </div>
+
+      <div class="manual-meta hidden" id="manualMetaCard">
+        <input
+          type="text"
+          id="manualTitleInput"
+          class="meta-title-input"
+          placeholder="未命名操作手册（可点击编辑或由 AI 生成）"
+        />
+        <textarea
+          id="manualSummaryInput"
+          class="meta-summary-input"
+          rows="2"
+          placeholder="添加适用场景或前置条件说明..."
+        ></textarea>
+      </div>
+
+      <div class="steps-list" id="stepsList"></div>
+    </main>
+
+    <footer class="export-bar">
+      <button class="btn btn-mac" id="copyMdBtn" disabled>复制 MD</button>
+      <button class="btn btn-mac" id="downloadMdBtn" disabled>下载 .md</button>
+      <button class="btn btn-dark" id="downloadHtmlBtn" disabled>导出 HTML</button>
+    </footer>
+  </div>
+
+  <!-- Settings Sheet Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>AI 接口设置</h3>
+        <button class="mac-icon-btn" id="closeSettingsBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span>接口类型</span>
+          <select id="providerSelect">
+            <option value="openai">OpenAI 兼容（OpenAI / 通义千问VL / DeepSeek 等）</option>
+            <option value="gemini">Google Gemini API</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Base URL</span>
+          <input type="text" id="baseUrlInput" placeholder="https://api.openai.com/v1" />
+        </label>
+        <label class="field">
+          <span>API Key</span>
+          <input type="password" id="apiKeyInput" placeholder="sk-... 或 AIza..." />
+        </label>
+        <label class="field">
+          <span>模型名称（建议支持视觉识图）</span>
+          <input type="text" id="modelInput" placeholder="gpt-4o-mini / gemini-2.5-flash" />
+        </label>
+        <label class="field">
+          <span>手册语言与风格</span>
+          <select id="toneSelect">
+            <option value="zh-detailed">简体中文 · 保姆级新手向（推荐）</option>
+            <option value="zh-concise">简体中文 · 简洁专业</option>
+            <option value="en">English · Clear &amp; Concise</option>
+          </select>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-mac" id="cancelSettingsBtn">取消</button>
+        <button class="btn btn-primary" id="saveSettingsBtn">保存设置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- History Sheet Modal -->
+  <div class="modal-backdrop hidden" id="historyModal">
+    <div class="modal history-modal">
+      <div class="modal-header">
+        <h3>操作手册记录</h3>
+        <button class="mac-icon-btn" id="closeHistoryBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="history-list" id="historyList"></div>
+    </div>
+  </div>
+
+  <!-- Image Lightbox Modal -->
+  <div class="modal-backdrop hidden" id="lightboxModal">
+    <div class="lightbox">
+      <button class="lightbox-close" id="closeLightboxBtn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <img id="lightboxImg" src="" alt="步骤截图预览" />
+    </div>
+  </div>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>
