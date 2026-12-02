@@ -40,6 +40,7 @@
   }
 
   function updateBadge() {
+    if (window !== window.top) return;
     if (isRecording) {
       ensureBadge();
       if (badgeEl) badgeEl.style.display = 'flex';
@@ -183,6 +184,59 @@
     return interactive || target;
   }
 
+  function getTopFrameOffsetAndViewport() {
+    let offsetX = 0;
+    let offsetY = 0;
+    let win = window;
+    try {
+      while (win !== win.top) {
+        const frameEl = win.frameElement;
+        if (!frameEl) {
+          return {
+            offsetX: 0,
+            offsetY: 0,
+            viewportWidth: window.innerWidth,
+            viewportHeight: window.innerHeight,
+            crossOrigin: true
+          };
+        }
+        const fRect = frameEl.getBoundingClientRect();
+        offsetX += fRect.left + (frameEl.clientLeft || 0);
+        offsetY += fRect.top + (frameEl.clientTop || 0);
+        win = win.parent;
+      }
+      return {
+        offsetX,
+        offsetY,
+        viewportWidth: win.innerWidth,
+        viewportHeight: win.innerHeight,
+        crossOrigin: false
+      };
+    } catch (_) {
+      return {
+        offsetX: 0,
+        offsetY: 0,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        crossOrigin: true
+      };
+    }
+  }
+
+  function getPageContext() {
+    try {
+      return {
+        url: window.top.location.href,
+        pageTitle: window.top.document.title || document.title
+      };
+    } catch (_) {
+      return {
+        url: window.location.href,
+        pageTitle: document.title
+      };
+    }
+  }
+
   // Pre-capture screenshot on pointerdown before click triggers navigation or new tab
   document.addEventListener(
     'pointerdown',
@@ -191,10 +245,11 @@
       if (!e.isTrusted || e.button !== 0) return;
       if (badgeEl && badgeEl.contains(e.target)) return;
 
+      const ctx = getPageContext();
       chrome.runtime.sendMessage({
         type: 'PRE_CAPTURE',
         payload: {
-          url: window.location.href,
+          url: ctx.url,
           timestamp: Date.now()
         }
       }).catch(() => {});
@@ -212,21 +267,39 @@
       const targetEl = resolveInteractiveTarget(e.target);
       if (!targetEl || targetEl.nodeType !== 1) return;
 
-      const rect = getVisualRect(targetEl, e.target, e.clientX, e.clientY);
+      const rawRect = getVisualRect(targetEl, e.target, e.clientX, e.clientY);
       const elementInfo = extractElementInfo(targetEl);
+      const frameInfo = getTopFrameOffsetAndViewport();
+      const ctx = getPageContext();
+
+      const rect = frameInfo.crossOrigin
+        ? null
+        : {
+            x: rawRect.x + frameInfo.offsetX,
+            y: rawRect.y + frameInfo.offsetY,
+            width: rawRect.width,
+            height: rawRect.height
+          };
+
+      const clickPoint = frameInfo.crossOrigin
+        ? null
+        : {
+            x: e.clientX + frameInfo.offsetX,
+            y: e.clientY + frameInfo.offsetY
+          };
 
       chrome.runtime.sendMessage({
         type: 'RECORD_ACTION',
         payload: {
           actionType: 'click',
-          url: window.location.href,
-          pageTitle: document.title,
+          url: ctx.url,
+          pageTitle: ctx.pageTitle,
           elementInfo,
           rect,
-          clickPoint: { x: e.clientX, y: e.clientY },
+          clickPoint,
           viewport: {
-            width: window.innerWidth,
-            height: window.innerHeight
+            width: frameInfo.viewportWidth,
+            height: frameInfo.viewportHeight
           },
           timestamp: Date.now()
         }
@@ -262,23 +335,35 @@
         inputValue = String(el.value || '').trim().slice(0, 120);
       }
 
-      const rect = getVisualRect(el, el, 0, 0);
+      const rawRect = getVisualRect(el, el, 0, 0);
       const elementInfo = extractElementInfo(el);
       elementInfo.inputValue = inputValue;
       elementInfo.isSensitive = isSensitive;
+
+      const frameInfo = getTopFrameOffsetAndViewport();
+      const ctx = getPageContext();
+
+      const rect = frameInfo.crossOrigin
+        ? null
+        : {
+            x: rawRect.x + frameInfo.offsetX,
+            y: rawRect.y + frameInfo.offsetY,
+            width: rawRect.width,
+            height: rawRect.height
+          };
 
       chrome.runtime.sendMessage({
         type: 'RECORD_ACTION',
         payload: {
           actionType: tag === 'SELECT' ? 'select' : 'input',
-          url: window.location.href,
-          pageTitle: document.title,
+          url: ctx.url,
+          pageTitle: ctx.pageTitle,
           elementInfo,
           rect,
           clickPoint: null,
           viewport: {
-            width: window.innerWidth,
-            height: window.innerHeight
+            width: frameInfo.viewportWidth,
+            height: frameInfo.viewportHeight
           },
           timestamp: Date.now()
         }

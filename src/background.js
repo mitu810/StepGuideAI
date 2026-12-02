@@ -169,7 +169,7 @@ async function ensureContentScriptOnActiveTab() {
   }
   try {
     await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
+      target: { tabId: tab.id, allFrames: true },
       files: ['src/content.js']
     });
   } catch (err) {
