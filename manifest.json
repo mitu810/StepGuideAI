@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "StepGuide AI - 智能操作手册录制器",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "自动录制浏览器操作步骤与截图高亮标注，并结合 AI 生成完整、清晰的操作手册。",
   "permissions": [
     "activeTab",

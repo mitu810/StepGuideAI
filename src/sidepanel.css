@@ -377,13 +377,20 @@ body {
   gap: 4px;
 }
 
+.manual-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .meta-title-input {
   border: none;
   outline: none;
   font-size: 14px;
   font-weight: 600;
   color: var(--text);
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   background: transparent;
   letter-spacing: -0.01em;
 }
@@ -598,6 +605,32 @@ body {
   transform: scale(1.015);
 }
 
+.step-thumb-edit-btn {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(29, 29, 31, 0.78);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  opacity: 0.9;
+  transition: all 0.15s ease;
+}
+
+.step-thumb-edit-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  opacity: 1;
+}
+
 /* Frosted Bottom Export Bar */
 .export-bar {
   display: flex;
@@ -697,6 +730,39 @@ body {
 .field select:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.14);
+}
+
+.input-with-eye {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-with-eye input {
+  width: 100%;
+  padding-right: 34px;
+}
+
+.eye-toggle-btn {
+  position: absolute;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.eye-toggle-btn:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--text);
 }
 
 .modal-footer {
@@ -832,4 +898,286 @@ body {
   justify-content: center;
   cursor: pointer;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+/* Screenshot Editor Modal */
+.editor-modal {
+  max-width: calc(100vw - 16px);
+  width: 100%;
+  height: calc(100vh - 20px);
+  display: flex;
+  flex-direction: column;
+}
+
+.editor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #fbfbfd;
+  border-bottom: 1px solid var(--hairline);
+  flex-wrap: wrap;
+}
+
+.editor-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tool-btn:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--text);
+}
+
+.tool-btn.active {
+  background: rgba(0, 122, 255, 0.12);
+  color: var(--accent);
+  border-color: rgba(0, 122, 255, 0.22);
+}
+
+.editor-colors {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.color-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.12s ease;
+}
+
+.color-dot.active {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 2px var(--text);
+}
+
+.editor-stage {
+  flex: 1;
+  min-height: 0;
+  background: #1c1c1e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  overflow: hidden;
+}
+
+#editorCanvas {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.editor-footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.editor-footer-left,
+.editor-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Full-Tab Workspace Mode (macOS Two-Column Desktop Layout) */
+body.full-tab .app {
+  display: grid;
+  grid-template-columns: 276px 1fr;
+  grid-template-rows: 50px auto auto 1fr auto;
+  height: 100vh;
+}
+
+body.full-tab .header {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  padding: 0 20px;
+}
+
+body.full-tab .desktop-sidebar {
+  grid-column: 1;
+  grid-row: 2 / 6;
+  display: flex !important;
+  flex-direction: column;
+  background: #efeff2;
+  border-right: 1px solid var(--hairline);
+  min-height: 0;
+}
+
+.desktop-sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.desktop-history-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+body.full-tab .toolbar {
+  grid-column: 2;
+  grid-row: 2;
+  padding: 10px 24px;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+body.full-tab #toggleRecordBtn,
+body.full-tab #regionCaptureBtn {
+  display: none;
+}
+
+body.full-tab .toolbar .btn {
+  flex: 0 0 auto;
+  padding: 0 14px;
+  height: 32px;
+}
+
+body.full-tab .status-banner {
+  grid-column: 2;
+  grid-row: 3;
+  padding: 8px 24px;
+}
+
+body.full-tab .content {
+  grid-column: 2;
+  grid-row: 4;
+  padding: 20px 24px 28px;
+  gap: 14px;
+  align-items: center;
+}
+
+body.full-tab .empty-state,
+body.full-tab .manual-meta,
+body.full-tab .steps-list {
+  width: 100%;
+  max-width: 980px;
+}
+
+body.full-tab .step-card {
+  display: grid;
+  grid-template-columns: 1fr 420px;
+  grid-template-rows: auto auto auto 1fr;
+  column-gap: 20px;
+  row-gap: 8px;
+  padding: 16px 18px;
+  align-items: start;
+}
+
+body.full-tab .step-header {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+body.full-tab .step-title-input {
+  grid-column: 1;
+  grid-row: 2;
+  font-size: 15px;
+}
+
+body.full-tab .step-desc-input {
+  grid-column: 1;
+  grid-row: 3;
+  font-size: 13.5px;
+  min-height: 76px;
+}
+
+body.full-tab .step-tip-input {
+  grid-column: 1;
+  grid-row: 4;
+  align-self: start;
+}
+
+body.full-tab .step-thumb-wrap {
+  grid-column: 2;
+  grid-row: 1 / 5;
+  background: #f2f2f7;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body.full-tab .step-thumb {
+  max-height: 280px;
+  object-fit: contain;
+}
+
+body.full-tab .export-bar {
+  grid-column: 2;
+  grid-row: 5;
+  padding: 10px 24px;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+body.full-tab .export-bar .btn {
+  flex: 0 0 auto;
+  padding: 0 14px;
+  height: 32px;
+}
+
+body.full-tab .editor-modal {
+  max-width: 1120px;
+  width: 92vw;
+  height: 90vh;
+}
+
+body.full-tab .modal:not(.editor-modal) {
+  max-width: 480px;
+}
+
+@media (max-width: 1060px) {
+  body.full-tab .step-card {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+  }
+  body.full-tab .step-header,
+  body.full-tab .step-title-input,
+  body.full-tab .step-desc-input,
+  body.full-tab .step-tip-input,
+  body.full-tab .step-thumb-wrap {
+    grid-column: 1;
+    grid-row: auto;
+  }
 }

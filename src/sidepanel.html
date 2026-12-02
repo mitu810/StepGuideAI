@@ -24,6 +24,9 @@
           <span>记录</span>
           <span class="pill-count" id="historyCountBadge">0</span>
         </button>
+        <button class="mac-icon-btn" id="openFullTabBtn" title="在完整标签页中打开（方便大图编辑与标注）">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+        </button>
         <button class="mac-icon-btn" id="openSettingsBtn" title="AI 接口设置">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
@@ -34,6 +37,10 @@
       <button class="btn btn-record" id="toggleRecordBtn">
         <span class="rec-dot"></span>
         <span id="toggleRecordText">开始录制</span>
+      </button>
+      <button class="btn btn-mac" id="regionCaptureBtn" title="在当前网页手动拖拽框选区域并生成新步骤">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+        <span>框选</span>
       </button>
       <button class="btn btn-ai" id="generateAiBtn" disabled>
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
@@ -47,6 +54,14 @@
 
     <div class="status-banner hidden" id="statusBanner"></div>
 
+    <aside class="desktop-sidebar hidden" id="desktopSidebar">
+      <div class="desktop-sidebar-header">
+        <span>操作手册记录</span>
+        <span class="pill-count" id="desktopHistoryCount">0</span>
+      </div>
+      <div class="desktop-history-list" id="desktopHistoryList"></div>
+    </aside>
+
     <main class="content" id="mainContent">
       <div class="empty-state" id="emptyState">
         <div class="empty-badge">
@@ -58,12 +73,17 @@
       </div>
 
       <div class="manual-meta hidden" id="manualMetaCard">
-        <input
-          type="text"
-          id="manualTitleInput"
-          class="meta-title-input"
-          placeholder="未命名操作手册（可点击编辑或由 AI 生成）"
-        />
+        <div class="manual-meta-row">
+          <input
+            type="text"
+            id="manualTitleInput"
+            class="meta-title-input"
+            placeholder="未命名操作手册（可点击编辑或由 AI 生成）"
+          />
+          <button type="button" class="step-ctrl-btn del" id="deleteCurrentManualBtn" title="删除当前操作手册">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+          </button>
+        </div>
         <textarea
           id="manualSummaryInput"
           class="meta-summary-input"
@@ -105,7 +125,13 @@
         </label>
         <label class="field">
           <span>API Key</span>
-          <input type="password" id="apiKeyInput" placeholder="sk-... 或 AIza..." />
+          <div class="input-with-eye">
+            <input type="password" id="apiKeyInput" placeholder="sk-... 或 AIza..." />
+            <button type="button" class="eye-toggle-btn" id="toggleApiKeyBtn" title="显示/隐藏密钥" aria-label="显示/隐藏密钥">
+              <svg id="eyeIconShow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg id="eyeIconHide" class="hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+            </button>
+          </div>
         </label>
         <label class="field">
           <span>模型名称（建议支持视觉识图）</span>
@@ -137,6 +163,61 @@
         </button>
       </div>
       <div class="history-list" id="historyList"></div>
+    </div>
+  </div>
+
+  <!-- Screenshot Annotation Editor Modal -->
+  <div class="modal-backdrop hidden" id="shotEditorModal">
+    <div class="modal editor-modal">
+      <div class="modal-header">
+        <h3>编辑截图与标注</h3>
+        <button class="mac-icon-btn" id="closeEditorBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="editor-toolbar">
+        <div class="editor-tools" id="editorTools">
+          <button type="button" class="tool-btn active" data-tool="rect" title="框选">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+            <span>框选</span>
+          </button>
+          <button type="button" class="tool-btn" data-tool="arrow" title="箭头">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M19 5h-9M19 5v9"/></svg>
+            <span>箭头</span>
+          </button>
+          <button type="button" class="tool-btn" data-tool="pen" title="画笔">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+            <span>画笔</span>
+          </button>
+          <button type="button" class="tool-btn" data-tool="text" title="文字标注">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
+            <span>文字</span>
+          </button>
+          <button type="button" class="tool-btn" data-tool="redact" title="涂黑遮挡敏感信息">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="12" rx="2" fill="currentColor"/></svg>
+            <span>遮挡</span>
+          </button>
+        </div>
+        <div class="editor-colors" id="editorColors">
+          <button type="button" class="color-dot active" data-color="#ef4444" style="background:#ef4444" title="红色"></button>
+          <button type="button" class="color-dot" data-color="#007aff" style="background:#007aff" title="蓝色"></button>
+          <button type="button" class="color-dot" data-color="#f59e0b" style="background:#f59e0b" title="橙色"></button>
+          <button type="button" class="color-dot" data-color="#10b981" style="background:#10b981" title="绿色"></button>
+        </div>
+      </div>
+      <div class="editor-stage" id="editorStage">
+        <canvas id="editorCanvas"></canvas>
+      </div>
+      <div class="modal-footer editor-footer">
+        <div class="editor-footer-left">
+          <button type="button" class="btn btn-mac" id="editorUndoBtn" disabled>撤销</button>
+          <button type="button" class="btn btn-mac" id="editorResetBtn" title="还原为未标注的原始截图">还原原图</button>
+        </div>
+        <div class="editor-footer-right">
+          <button type="button" class="btn btn-mac" id="cancelEditorBtn">取消</button>
+          <button type="button" class="btn btn-primary" id="saveEditorBtn">保存截图</button>
+        </div>
+      </div>
     </div>
   </div>
 

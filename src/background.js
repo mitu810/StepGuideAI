@@ -130,6 +130,13 @@ async function annotateScreenshot(rawDataUrl, stepNumber, payload) {
 }
 
 function buildFallbackStepText(stepNumber, payload) {
+  if (payload.actionType === 'region') {
+    return {
+      aiTitle: `查看「${payload.pageTitle || '当前页面'}」框选区域`,
+      aiDescription: `在当前页面（${payload.pageTitle || '网页'}）查看红框标注的重点区域或弹窗内容。`,
+      aiTip: ''
+    };
+  }
   const info = payload.elementInfo || {};
   const label = info.text || info.ariaLabel || info.placeholder || info.title || info.tagName || '页面元素';
   if (payload.actionType === 'input') {
@@ -195,6 +202,54 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({ ok: true });
     });
     return true;
+  }
+
+  if (msg?.type === 'START_REGION_SELECT') {
+    enqueue(async () => {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tab?.id || !tab.url || tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://')) {
+        sendResponse({ ok: false, error: '当前页面不支持框选截图' });
+        return;
+      }
+      await ensureContentScriptOnActiveTab();
+      await chrome.tabs.sendMessage(tab.id, { type: 'BEGIN_REGION_SELECT' }, { frameId: 0 }).catch(() => {});
+      sendResponse({ ok: true });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'RECORD_MANUAL_REGION') {
+    enqueue(async () => {
+      const { steps = [] } = await chrome.storage.local.get(['steps']);
+      const windowId = sender?.tab?.windowId;
+      const rawDataUrl = await captureVisibleTabWithRetry(windowId, 2);
+
+      const stepNumber = steps.length + 1;
+      const annotatedDataUrl = rawDataUrl
+        ? await annotateScreenshot(rawDataUrl, stepNumber, msg.payload)
+        : '';
+      const fallback = buildFallbackStepText(stepNumber, msg.payload);
+
+      const newStep = {
+        id: `step_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        index: stepNumber,
+        actionType: 'region',
+        url: msg.payload.url,
+        pageTitle: msg.payload.pageTitle,
+        elementInfo: msg.payload.elementInfo,
+        timestamp: msg.payload.timestamp,
+        screenshotDataUrl: annotatedDataUrl,
+        rawScreenshotDataUrl: rawDataUrl,
+        aiTitle: fallback.aiTitle,
+        aiDescription: fallback.aiDescription,
+        aiTip: fallback.aiTip,
+        aiGenerated: false
+      };
+
+      await chrome.storage.local.set({ steps: [...steps, newStep] });
+      chrome.runtime.sendMessage({ type: 'STEPS_UPDATED' }).catch(() => {});
+    });
+    return false;
   }
 
   if (msg?.type === 'CLEAR_STEPS') {

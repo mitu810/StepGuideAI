@@ -60,7 +60,149 @@
       isRecording = Boolean(msg.isRecording);
       updateBadge();
     }
+    if (msg?.type === 'BEGIN_REGION_SELECT' && window === window.top) {
+      startRegionSelectOverlay();
+    }
   });
+
+  function startRegionSelectOverlay() {
+    const existing = document.getElementById('stepguide-region-overlay');
+    if (existing) existing.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'stepguide-region-overlay';
+    overlay.setAttribute(
+      'style',
+      [
+        'position: fixed',
+        'inset: 0',
+        'z-index: 2147483647',
+        'cursor: crosshair',
+        'background: rgba(15, 23, 42, 0.22)',
+        'user-select: none'
+      ].join(';')
+    );
+
+    const hint = document.createElement('div');
+    hint.setAttribute(
+      'style',
+      [
+        'position: fixed',
+        'top: 16px',
+        'left: 50%',
+        'transform: translateX(-50%)',
+        'padding: 7px 14px',
+        'border-radius: 9999px',
+        'background: rgba(17, 24, 39, 0.9)',
+        'color: #ffffff',
+        'font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif',
+        'font-size: 12px',
+        'font-weight: 600',
+        'box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3)',
+        'pointer-events: none'
+      ].join(';')
+    );
+    hint.textContent = '拖拽鼠标框选要记录的区域 · 按 Esc 取消';
+    overlay.appendChild(hint);
+
+    const box = document.createElement('div');
+    box.setAttribute(
+      'style',
+      [
+        'position: fixed',
+        'display: none',
+        'border: 2px solid #ef4444',
+        'border-radius: 6px',
+        'background: rgba(239, 68, 68, 0.06)',
+        'box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.28)',
+        'pointer-events: none'
+      ].join(';')
+    );
+    overlay.appendChild(box);
+
+    let startX = 0;
+    let startY = 0;
+    let dragging = false;
+
+    const cleanup = () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+      overlay.remove();
+    };
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        cleanup();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+
+    overlay.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) {
+        cleanup();
+        return;
+      }
+      dragging = true;
+      startX = e.clientX;
+      startY = e.clientY;
+      overlay.style.background = 'transparent';
+      box.style.display = 'block';
+      box.style.left = `${startX}px`;
+      box.style.top = `${startY}px`;
+      box.style.width = '0px';
+      box.style.height = '0px';
+    });
+
+    overlay.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const x = Math.min(startX, e.clientX);
+      const y = Math.min(startY, e.clientY);
+      const w = Math.abs(e.clientX - startX);
+      const h = Math.abs(e.clientY - startY);
+      box.style.left = `${x}px`;
+      box.style.top = `${y}px`;
+      box.style.width = `${w}px`;
+      box.style.height = `${h}px`;
+    });
+
+    overlay.addEventListener('pointerup', (e) => {
+      if (!dragging) return;
+      dragging = false;
+      const x = Math.min(startX, e.clientX);
+      const y = Math.min(startY, e.clientY);
+      const w = Math.abs(e.clientX - startX);
+      const h = Math.abs(e.clientY - startY);
+      cleanup();
+
+      if (w < 10 || h < 10) return;
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          chrome.runtime.sendMessage({
+            type: 'RECORD_MANUAL_REGION',
+            payload: {
+              actionType: 'region',
+              url: window.location.href,
+              pageTitle: document.title,
+              elementInfo: {
+                tagName: 'REGION',
+                text: '手动框选区域'
+              },
+              rect: { x, y, width: w, height: h },
+              clickPoint: null,
+              viewport: {
+                width: window.innerWidth,
+                height: window.innerHeight
+              },
+              timestamp: Date.now()
+            }
+          }).catch(() => {});
+        });
+      });
+    });
+
+    document.body.appendChild(overlay);
+  }
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.isRecording) {

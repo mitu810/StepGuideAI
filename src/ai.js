@@ -43,6 +43,9 @@ function buildStepContextText(step, idx) {
   if (info.ariaLabel) parts.push(`- aria-label: "${info.ariaLabel}"`);
   if (info.placeholder) parts.push(`- placeholder: "${info.placeholder}"`);
   if (info.inputValue) parts.push(`- 输入/选择内容: "${info.inputValue}"`);
+  if (step.aiTitle) parts.push(`- 当前步骤标题（可能含用户手动修改）: "${step.aiTitle}"`);
+  if (step.aiDescription) parts.push(`- 当前步骤描述（可能含用户手动修改）: "${step.aiDescription}"`);
+  if (step.aiTip) parts.push(`- 当前提示（可能含用户手动修改）: "${step.aiTip}"`);
   return parts.join('\n');
 }
 
@@ -50,8 +53,9 @@ function buildSystemPrompt(tone = 'zh-detailed') {
   const toneText = TONE_INSTRUCTIONS[tone] || TONE_INSTRUCTIONS['zh-detailed'];
   return [
     '你是一位资深产品文档与操作手册撰写专家。',
-    '你会收到一组按顺序录制的网页操作步骤。每一步都附带一张截图（截图上用红色方框和数字圆标高亮了用户实际操作的位置）以及对应的 DOM 上下文。',
-    '请结合截图中的视觉位置（如“右上角”、“左侧导航栏”、“弹窗底部”等）和元素信息，生成一份完整、清晰、可一步步照做的操作手册。',
+    '你会收到一组按顺序录制的网页操作步骤。每一步都附带一张截图（截图上用红框、箭头或其他手动标注高亮了用户实际操作或重点关注的位置）以及对应的 DOM 上下文和当前描述。',
+    '注意：动作类型为 region 的步骤表示用户没有点击，而是手动框选了新弹窗或页面中的重点展示区域，请结合截图重点说明该区域的内容或结果。',
+    '请结合截图中的视觉位置、所有标注标记（框选、箭头、文字等）以及用户已修改的描述内容，生成或重新润色一份完整、清晰、可一步步照做的操作手册。',
     toneText,
     '必须严格返回合法的 JSON 对象，不要包含多余的解释文字，格式如下：',
     '{',

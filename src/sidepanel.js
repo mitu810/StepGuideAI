@@ -12,7 +12,8 @@ const DEFAULT_SETTINGS = {
 const ACTION_LABELS = {
   click: '点击',
   input: '输入',
-  select: '选择'
+  select: '选择',
+  region: '框选'
 };
 
 // DOM Elements
@@ -20,8 +21,10 @@ const recordingDot = document.getElementById('recordingDot');
 const stepCountBadge = document.getElementById('stepCountBadge');
 const historyCountBadge = document.getElementById('historyCountBadge');
 const openHistoryBtn = document.getElementById('openHistoryBtn');
+const openFullTabBtn = document.getElementById('openFullTabBtn');
 const toggleRecordBtn = document.getElementById('toggleRecordBtn');
 const toggleRecordText = document.getElementById('toggleRecordText');
+const regionCaptureBtn = document.getElementById('regionCaptureBtn');
 const generateAiBtn = document.getElementById('generateAiBtn');
 const generateAiText = document.getElementById('generateAiText');
 const newManualBtn = document.getElementById('newManualBtn');
@@ -32,6 +35,7 @@ const emptyState = document.getElementById('emptyState');
 const manualMetaCard = document.getElementById('manualMetaCard');
 const manualTitleInput = document.getElementById('manualTitleInput');
 const manualSummaryInput = document.getElementById('manualSummaryInput');
+const deleteCurrentManualBtn = document.getElementById('deleteCurrentManualBtn');
 const stepsList = document.getElementById('stepsList');
 
 const copyMdBtn = document.getElementById('copyMdBtn');
@@ -50,10 +54,13 @@ const apiKeyInput = document.getElementById('apiKeyInput');
 const modelInput = document.getElementById('modelInput');
 const toneSelect = document.getElementById('toneSelect');
 
-// History Modal
+// History Modal & Desktop Sidebar
 const historyModal = document.getElementById('historyModal');
 const closeHistoryBtn = document.getElementById('closeHistoryBtn');
 const historyList = document.getElementById('historyList');
+const desktopSidebar = document.getElementById('desktopSidebar');
+const desktopHistoryList = document.getElementById('desktopHistoryList');
+const desktopHistoryCount = document.getElementById('desktopHistoryCount');
 
 // Lightbox Modal
 const lightboxModal = document.getElementById('lightboxModal');
@@ -186,6 +193,10 @@ async function saveManualMeta() {
 
 function renderHistoryBadge() {
   historyCountBadge.textContent = String(state.manuals.length);
+  if (desktopHistoryCount) desktopHistoryCount.textContent = String(state.manuals.length);
+  if (isFullTabMode && desktopHistoryList) {
+    renderHistoryInto(desktopHistoryList);
+  }
 }
 
 function render() {
@@ -286,6 +297,7 @@ function renderStepsList() {
     titleInput.className = 'step-title-input';
     titleInput.value = step.aiTitle || '';
     titleInput.placeholder = `步骤 ${idx + 1} 标题`;
+    titleInput.addEventListener('input', () => scheduleStepFieldSave(idx, 'aiTitle', titleInput.value));
     titleInput.addEventListener('change', () => updateStepField(idx, 'aiTitle', titleInput.value));
     card.appendChild(titleInput);
 
@@ -295,6 +307,7 @@ function renderStepsList() {
     descInput.rows = 2;
     descInput.value = step.aiDescription || '';
     descInput.placeholder = '操作说明...';
+    descInput.addEventListener('input', () => scheduleStepFieldSave(idx, 'aiDescription', descInput.value));
     descInput.addEventListener('change', () => updateStepField(idx, 'aiDescription', descInput.value));
     card.appendChild(descInput);
 
@@ -303,6 +316,7 @@ function renderStepsList() {
     tipInput.className = 'step-tip-input';
     tipInput.value = step.aiTip || '';
     tipInput.placeholder = '💡 添加注意事项或提示（可选）';
+    tipInput.addEventListener('input', () => scheduleStepFieldSave(idx, 'aiTip', tipInput.value));
     tipInput.addEventListener('change', () => updateStepField(idx, 'aiTip', tipInput.value));
     card.appendChild(tipInput);
 
@@ -318,7 +332,19 @@ function renderStepsList() {
         lightboxImg.src = step.screenshotDataUrl;
         lightboxModal.classList.remove('hidden');
       });
+
+      const editShotBtn = document.createElement('button');
+      editShotBtn.type = 'button';
+      editShotBtn.className = 'step-thumb-edit-btn';
+      editShotBtn.innerHTML =
+        '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>标注截图</span>';
+      editShotBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openShotEditor(idx);
+      });
+
       thumbWrap.appendChild(img);
+      thumbWrap.appendChild(editShotBtn);
       card.appendChild(thumbWrap);
     }
 
@@ -326,13 +352,33 @@ function renderStepsList() {
   });
 }
 
+let isSavingLocal = false;
+let stepSaveTimer = null;
+
+function scheduleStepFieldSave(idx, field, value) {
+  if (state.steps[idx]) {
+    state.steps[idx] = { ...state.steps[idx], [field]: value };
+  }
+  if (stepSaveTimer) clearTimeout(stepSaveTimer);
+  stepSaveTimer = setTimeout(() => {
+    updateStepField(idx, field, value);
+  }, 300);
+}
+
 async function updateStepField(idx, field, value) {
   const next = [...state.steps];
   if (!next[idx]) return;
   next[idx] = { ...next[idx], [field]: value };
   state.steps = next;
-  await chrome.storage.local.set({ steps: state.steps });
-  await syncActiveManualToHistory();
+  isSavingLocal = true;
+  try {
+    await chrome.storage.local.set({ steps: state.steps });
+    await syncActiveManualToHistory();
+  } finally {
+    setTimeout(() => {
+      isSavingLocal = false;
+    }, 50);
+  }
 }
 
 async function moveStep(idx, delta) {
@@ -351,14 +397,29 @@ async function deleteStep(idx) {
 
 // Event Listeners
 toggleRecordBtn.addEventListener('click', async () => {
-  const nextType = state.isRecording ? 'STOP_RECORDING' : 'START_RECORDING';
-  await chrome.runtime.sendMessage({ type: nextType });
-  state.isRecording = !state.isRecording;
-  render();
-  if (state.isRecording) {
-    showStatus('已开始录制，请在网页上正常操作（点击 / 输入 / 选择）', 'info', 3000);
+  const targetRecording = !state.isRecording;
+  const nextType = targetRecording ? 'START_RECORDING' : 'STOP_RECORDING';
+  toggleRecordBtn.disabled = true;
+  try {
+    await chrome.runtime.sendMessage({ type: nextType });
+    state.isRecording = targetRecording;
+    render();
+    if (state.isRecording) {
+      showStatus('已开始录制，请在网页上正常操作（点击 / 输入 / 选择）', 'info', 3000);
+    } else {
+      showStatus('已停止录制，可点击「AI 生成手册」润色全部步骤', 'success', 3000);
+    }
+  } finally {
+    toggleRecordBtn.disabled = false;
+  }
+});
+
+regionCaptureBtn.addEventListener('click', async () => {
+  const res = await chrome.runtime.sendMessage({ type: 'START_REGION_SELECT' });
+  if (res && res.ok === false) {
+    showStatus(res.error || '当前页面不支持框选截图', 'error', 3500);
   } else {
-    showStatus('已停止录制，可点击「AI 生成手册」润色全部步骤', 'success', 3000);
+    showStatus('请在网页上拖拽鼠标框选目标区域（按 Esc 取消）', 'info', 4000);
   }
 });
 
@@ -429,6 +490,33 @@ generateAiBtn.addEventListener('click', async () => {
 manualTitleInput.addEventListener('change', saveManualMeta);
 manualSummaryInput.addEventListener('change', saveManualMeta);
 
+deleteCurrentManualBtn.addEventListener('click', async () => {
+  if (!state.steps.length && !state.activeManualId) return;
+  const title = (state.manualMeta.title || '').trim() || '当前操作手册';
+  if (!window.confirm(`确定要彻底删除「${title}」吗？删除后无法恢复。`)) return;
+
+  if (state.isRecording) {
+    await chrome.runtime.sendMessage({ type: 'STOP_RECORDING' });
+    state.isRecording = false;
+  }
+
+  if (state.activeManualId) {
+    state.manuals = state.manuals.filter((m) => m.id !== state.activeManualId);
+  }
+  state.activeManualId = null;
+  state.steps = [];
+  state.manualMeta = { title: '', summary: '' };
+
+  await chrome.storage.local.set({
+    manuals: state.manuals,
+    activeManualId: null,
+    steps: [],
+    manualMeta: state.manualMeta
+  });
+  render();
+  showStatus('已删除当前操作手册', 'info', 2500);
+});
+
 copyMdBtn.addEventListener('click', async () => {
   const md = buildMarkdown(state.manualMeta, state.steps, { includeImages: false });
   await navigator.clipboard.writeText(md);
@@ -450,10 +538,25 @@ downloadHtmlBtn.addEventListener('click', () => {
 });
 
 // Settings Modal Logic
+const toggleApiKeyBtn = document.getElementById('toggleApiKeyBtn');
+const eyeIconShow = document.getElementById('eyeIconShow');
+const eyeIconHide = document.getElementById('eyeIconHide');
+
+function setApiKeyVisible(visible) {
+  apiKeyInput.type = visible ? 'text' : 'password';
+  eyeIconShow.classList.toggle('hidden', visible);
+  eyeIconHide.classList.toggle('hidden', !visible);
+}
+
+toggleApiKeyBtn.addEventListener('click', () => {
+  setApiKeyVisible(apiKeyInput.type === 'password');
+});
+
 function openSettings() {
   providerSelect.value = state.settings.provider || 'openai';
   baseUrlInput.value = state.settings.baseUrl || '';
   apiKeyInput.value = state.settings.apiKey || '';
+  setApiKeyVisible(false);
   modelInput.value = state.settings.model || '';
   toneSelect.value = state.settings.tone || 'zh-detailed';
   settingsModal.classList.remove('hidden');
@@ -498,13 +601,13 @@ saveSettingsBtn.addEventListener('click', async () => {
 });
 
 // History Modal Logic
-function renderHistoryList() {
-  historyList.innerHTML = '';
+function renderHistoryInto(container) {
+  container.innerHTML = '';
   if (!state.manuals.length) {
     const empty = document.createElement('div');
     empty.className = 'history-empty';
     empty.textContent = '暂无已保存的操作手册记录，录制后会自动保存。';
-    historyList.appendChild(empty);
+    container.appendChild(empty);
     return;
   }
 
@@ -585,8 +688,15 @@ function renderHistoryList() {
       showStatus(`已加载手册「${state.manualMeta.title || '未命名'}」`, 'info', 2500);
     });
 
-    historyList.appendChild(item);
+    container.appendChild(item);
   });
+}
+
+function renderHistoryList() {
+  renderHistoryInto(historyList);
+  if (isFullTabMode && desktopHistoryList) {
+    renderHistoryInto(desktopHistoryList);
+  }
 }
 
 openHistoryBtn.addEventListener('click', () => {
@@ -597,6 +707,276 @@ closeHistoryBtn.addEventListener('click', () => historyModal.classList.add('hidd
 historyModal.addEventListener('click', (e) => {
   if (e.target === historyModal) historyModal.classList.add('hidden');
 });
+
+// Screenshot Annotation Editor Logic
+const shotEditorModal = document.getElementById('shotEditorModal');
+const closeEditorBtn = document.getElementById('closeEditorBtn');
+const cancelEditorBtn = document.getElementById('cancelEditorBtn');
+const saveEditorBtn = document.getElementById('saveEditorBtn');
+const editorUndoBtn = document.getElementById('editorUndoBtn');
+const editorResetBtn = document.getElementById('editorResetBtn');
+const editorTools = document.getElementById('editorTools');
+const editorColors = document.getElementById('editorColors');
+const editorCanvas = document.getElementById('editorCanvas');
+const editorCtx = editorCanvas.getContext('2d');
+
+let editorState = {
+  stepIndex: -1,
+  tool: 'rect',
+  color: '#ef4444',
+  baseImg: null,
+  annotations: [],
+  drawing: false,
+  currentShape: null
+};
+
+function getCanvasPoint(e) {
+  const rect = editorCanvas.getBoundingClientRect();
+  const scaleX = editorCanvas.width / rect.width;
+  const scaleY = editorCanvas.height / rect.height;
+  return {
+    x: (e.clientX - rect.left) * scaleX,
+    y: (e.clientY - rect.top) * scaleY
+  };
+}
+
+function drawShape(ctx, shape, canvasWidth) {
+  const baseScale = Math.max(1, canvasWidth / 1000);
+  const strokeW = 3 * baseScale;
+
+  if (shape.type === 'rect') {
+    const x = Math.min(shape.x1, shape.x2);
+    const y = Math.min(shape.y1, shape.y2);
+    const w = Math.abs(shape.x2 - shape.x1);
+    const h = Math.abs(shape.y2 - shape.y1);
+    if (w < 4 || h < 4) return;
+    const r = Math.min(6 * baseScale, w / 4, h / 4);
+    const trace = () => {
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, r);
+      else ctx.rect(x, y, w, h);
+    };
+    trace();
+    ctx.lineWidth = strokeW + 2 * baseScale;
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.stroke();
+    trace();
+    ctx.lineWidth = strokeW;
+    ctx.strokeStyle = shape.color;
+    ctx.stroke();
+  } else if (shape.type === 'redact') {
+    const x = Math.min(shape.x1, shape.x2);
+    const y = Math.min(shape.y1, shape.y2);
+    const w = Math.abs(shape.x2 - shape.x1);
+    const h = Math.abs(shape.y2 - shape.y1);
+    if (w < 4 || h < 4) return;
+    ctx.fillStyle = '#1d1d1f';
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, 4 * baseScale);
+    else ctx.rect(x, y, w, h);
+    ctx.fill();
+  } else if (shape.type === 'arrow') {
+    const dx = shape.x2 - shape.x1;
+    const dy = shape.y2 - shape.y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 8) return;
+    const angle = Math.atan2(dy, dx);
+    const headLen = Math.max(14 * baseScale, Math.min(28 * baseScale, len * 0.35));
+
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(shape.x1, shape.y1);
+    ctx.lineTo(shape.x2, shape.y2);
+    ctx.lineWidth = strokeW + 2 * baseScale;
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(shape.x1, shape.y1);
+    ctx.lineTo(shape.x2, shape.y2);
+    ctx.lineWidth = strokeW;
+    ctx.strokeStyle = shape.color;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(shape.x2, shape.y2);
+    ctx.lineTo(shape.x2 - headLen * Math.cos(angle - Math.PI / 7), shape.y2 - headLen * Math.sin(angle - Math.PI / 7));
+    ctx.lineTo(shape.x2 - headLen * Math.cos(angle + Math.PI / 7), shape.y2 - headLen * Math.sin(angle + Math.PI / 7));
+    ctx.closePath();
+    ctx.fillStyle = shape.color;
+    ctx.fill();
+    ctx.lineWidth = 1.5 * baseScale;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+  } else if (shape.type === 'pen') {
+    if (!shape.points || shape.points.length < 2) return;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(shape.points[0].x, shape.points[0].y);
+    for (let i = 1; i < shape.points.length; i++) {
+      ctx.lineTo(shape.points[i].x, shape.points[i].y);
+    }
+    ctx.lineWidth = strokeW;
+    ctx.strokeStyle = shape.color;
+    ctx.stroke();
+  } else if (shape.type === 'text') {
+    const fontSize = Math.round(16 * baseScale);
+    ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
+    const metrics = ctx.measureText(shape.text);
+    const padX = 8 * baseScale;
+    const padY = 5 * baseScale;
+    const boxW = metrics.width + padX * 2;
+    const boxH = fontSize + padY * 2;
+    ctx.fillStyle = shape.color;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(shape.x, shape.y - boxH / 2, boxW, boxH, 6 * baseScale);
+    else ctx.rect(shape.x, shape.y - boxH / 2, boxW, boxH);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText(shape.text, shape.x + padX, shape.y + 1);
+  }
+}
+
+function renderEditorCanvas() {
+  if (!editorState.baseImg) return;
+  editorCtx.clearRect(0, 0, editorCanvas.width, editorCanvas.height);
+  editorCtx.drawImage(editorState.baseImg, 0, 0);
+  editorState.annotations.forEach((s) => drawShape(editorCtx, s, editorCanvas.width));
+  if (editorState.currentShape) {
+    drawShape(editorCtx, editorState.currentShape, editorCanvas.width);
+  }
+  editorUndoBtn.disabled = editorState.annotations.length === 0;
+}
+
+function loadEditorImage(dataUrl) {
+  const img = new Image();
+  img.onload = () => {
+    editorState.baseImg = img;
+    editorCanvas.width = img.naturalWidth || img.width;
+    editorCanvas.height = img.naturalHeight || img.height;
+    renderEditorCanvas();
+  };
+  img.src = dataUrl;
+}
+
+function openShotEditor(idx) {
+  const step = state.steps[idx];
+  if (!step?.screenshotDataUrl) return;
+  editorState.stepIndex = idx;
+  editorState.annotations = [];
+  editorState.drawing = false;
+  editorState.currentShape = null;
+  editorResetBtn.disabled = !step.rawScreenshotDataUrl;
+  loadEditorImage(step.screenshotDataUrl);
+  shotEditorModal.classList.remove('hidden');
+}
+
+function closeShotEditor() {
+  shotEditorModal.classList.add('hidden');
+  editorState.baseImg = null;
+  editorState.annotations = [];
+}
+
+editorTools.addEventListener('click', (e) => {
+  const btn = e.target.closest('.tool-btn');
+  if (!btn) return;
+  editorTools.querySelectorAll('.tool-btn').forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+  editorState.tool = btn.dataset.tool;
+});
+
+editorColors.addEventListener('click', (e) => {
+  const dot = e.target.closest('.color-dot');
+  if (!dot) return;
+  editorColors.querySelectorAll('.color-dot').forEach((d) => d.classList.remove('active'));
+  dot.classList.add('active');
+  editorState.color = dot.dataset.color;
+});
+
+editorCanvas.addEventListener('pointerdown', (e) => {
+  const pt = getCanvasPoint(e);
+  if (editorState.tool === 'text') {
+    const text = window.prompt('请输入标注文字：');
+    if (text && text.trim()) {
+      editorState.annotations.push({
+        type: 'text',
+        x: pt.x,
+        y: pt.y,
+        text: text.trim(),
+        color: editorState.color
+      });
+      renderEditorCanvas();
+    }
+    return;
+  }
+
+  editorState.drawing = true;
+  editorCanvas.setPointerCapture(e.pointerId);
+  if (editorState.tool === 'pen') {
+    editorState.currentShape = { type: 'pen', color: editorState.color, points: [pt] };
+  } else {
+    editorState.currentShape = {
+      type: editorState.tool,
+      color: editorState.color,
+      x1: pt.x,
+      y1: pt.y,
+      x2: pt.x,
+      y2: pt.y
+    };
+  }
+});
+
+editorCanvas.addEventListener('pointermove', (e) => {
+  if (!editorState.drawing || !editorState.currentShape) return;
+  const pt = getCanvasPoint(e);
+  if (editorState.currentShape.type === 'pen') {
+    editorState.currentShape.points.push(pt);
+  } else {
+    editorState.currentShape.x2 = pt.x;
+    editorState.currentShape.y2 = pt.y;
+  }
+  renderEditorCanvas();
+});
+
+function finishDrawing() {
+  if (!editorState.drawing || !editorState.currentShape) return;
+  editorState.drawing = false;
+  editorState.annotations.push(editorState.currentShape);
+  editorState.currentShape = null;
+  renderEditorCanvas();
+}
+
+editorCanvas.addEventListener('pointerup', finishDrawing);
+editorCanvas.addEventListener('pointercancel', finishDrawing);
+
+editorUndoBtn.addEventListener('click', () => {
+  editorState.annotations.pop();
+  renderEditorCanvas();
+});
+
+editorResetBtn.addEventListener('click', () => {
+  const step = state.steps[editorState.stepIndex];
+  if (!step?.rawScreenshotDataUrl) return;
+  editorState.annotations = [];
+  loadEditorImage(step.rawScreenshotDataUrl);
+});
+
+saveEditorBtn.addEventListener('click', async () => {
+  const idx = editorState.stepIndex;
+  if (idx < 0 || !state.steps[idx]) return;
+  const updatedDataUrl = editorCanvas.toDataURL('image/jpeg', 0.88);
+  await updateStepField(idx, 'screenshotDataUrl', updatedDataUrl);
+  closeShotEditor();
+  render();
+  showStatus('截图已保存，可点击「AI 生成」结合新标注重新生成手册', 'success', 4000);
+});
+
+closeEditorBtn.addEventListener('click', closeShotEditor);
+cancelEditorBtn.addEventListener('click', closeShotEditor);
 
 // Lightbox
 closeLightboxBtn.addEventListener('click', () => lightboxModal.classList.add('hidden'));
@@ -612,9 +992,26 @@ chrome.runtime.onMessage.addListener((msg) => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (isSavingLocal) return;
   if (area === 'local' && (changes.steps || changes.isRecording)) {
     loadState({ scrollIfAdded: Boolean(changes.steps) });
   }
 });
+
+const isFullTabMode = new URLSearchParams(window.location.search).get('mode') === 'tab';
+if (isFullTabMode) {
+  document.body.classList.add('full-tab');
+  if (openFullTabBtn) openFullTabBtn.classList.add('hidden');
+  if (openHistoryBtn) openHistoryBtn.classList.add('hidden');
+  if (desktopSidebar) desktopSidebar.classList.remove('hidden');
+}
+
+if (openFullTabBtn) {
+  openFullTabBtn.addEventListener('click', async () => {
+    const url = chrome.runtime.getURL('src/sidepanel.html?mode=tab');
+    await chrome.tabs.create({ url });
+    window.close();
+  });
+}
 
 loadState();
